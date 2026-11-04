@@ -13,7 +13,6 @@ import {
     stopListening,
     destroy,
     addEventListener,
-    removeAllListeners,
 } from '@ascendtis/react-native-voice-to-text'; // 👈 your wrapper
 
 // 💫 Define event constants locally since they're not exported
