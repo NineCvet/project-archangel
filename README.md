@@ -1,78 +1,47 @@
 # Project Archangel
 
-Project Archangel is an Android-first assistive mobile prototype for helping visually impaired users find personal items and keep track of room layouts.
+Archangel is an Android-first assistive app for people with low vision. It helps users find personal items, recall saved locations, and keep approximate room references. The app accepts spoken or typed requests and reads guidance aloud.
 
-The app is built with Expo and React Native, but it is intended to run as a local development build, not Expo Go. That keeps the workflow free while still allowing native modules such as camera, SQLite, speech, and the Android room-scanner bridge.
+## Get started
 
-## Current Features
+Install Node.js and npm, a JDK, and the Android SDK. Start an emulator or connect an Android device with USB debugging, then run from the repository root.
 
-- Clean assistive dashboard with large actions for finding items and scanning rooms.
-- Local user profile seeded on first launch.
-- Local SQLite storage for rooms, item memories, lookup counts, and room scans.
-- Save frequently searched items with name, room, likely zone, notes, and optional camera photo.
-- Save room layouts using a phone-camera photo fallback.
-- Android native `ArchangelRoomScanner` bridge and ARCore scan activity for estimated room layouts.
-- Text-to-speech feedback for saved memories and item guidance.
-
-## App Location
-
-The mobile app lives in:
-
-```bash
-multimodal-app
-```
-
-## Free Android Development Build
-
-Install dependencies:
-
-```bash
+```sh
 cd multimodal-app
-npm install
+npm ci
+npm run check
+npx expo run:android --device
 ```
 
-Build and run on an Android emulator or connected Android phone:
+Use an Expo development build so the app can load its native camera, vision, speech, and AR modules. After the first installation, `npm start` starts Metro for JavaScript and TypeScript changes. Rebuild the app after changing native code, dependencies, or Android permissions. On Windows, `npm run android:check` compiles the Android debug app.
 
-```bash
-npx expo run:android
-```
+For build variants, model downloads, and source layout, see the [app README](multimodal-app/README.md).
 
-After the first native build, JavaScript-only changes can usually be tested with:
+## What the app does
 
-```bash
-npx expo start --dev-client
-```
+- **Find items.** Save an item name, room, likely location, and optional photo. Search the saved record or use the camera to check the current view. A possible match needs user confirmation.
+- **Talk to Archangel.** Ask about saved items and rooms by voice or text. The default setup works offline. Some builds add an on-device language model or an optional private server.
+- **Save rooms.** On supported Android devices, ARCore records the camera path and estimates room boundaries. The photo fallback stores a visual reference for recall.
+- **Run tests.** Test Lab guides trials and exports timings, user ratings, and device metrics as JSONL or CSV.
 
-Re-run `npx expo run:android` after adding native packages, changing Android code, or changing build-time permissions.
+## Photo replay results
 
-## Useful Commands
+The December 2026 evaluation used 23 pilot photos and 99 main-study photos captured with a Xiaomi 17T. The APKs ran on an Android 15 emulator configured for the Xiaomi 14 display.
 
-```bash
-cd multimodal-app
-npm run lint
-npx tsc --noEmit
-npx expo run:android
-```
+| Build | What happened |
+| --- | --- |
+| B0 and L1 | Both completed all 122 generic `bottle` requests with identical results from the shared detector. All eight boxes highlighted distractors, for zero correct Stanley locations. |
+| V1 | The original build timed out on all 12 sampled photos at the 65-second replay limit. Two repeats on the updated build displayed the category-detector fallback, which found no reliable candidate in either photo. |
+| D1 | Four named-item checks used a saved Stanley logo. The app suggested a match for the nearby Stanley, missed the distant one, and withheld a match in both target-absent photos. |
 
-## Data And Privacy
+These runs measure behavior on recorded frames. Live camera, speech, accessibility, battery, and thermal testing on the target phone remain future work. The [QA archive](QA_RESULTS.md) contains earlier checks, and the [testing guide](TESTING_GUIDE.md) explains how to repeat them.
 
-The current implementation is local-first:
+## Data and privacy
 
-- SQLite database: user profiles, rooms, item memories, lookup history, room scans.
-- App document storage: captured item and room images.
-- No cloud account, sync, or remote vision API is configured.
+The app stores profiles, rooms, scans, item records, and lookup history in local SQLite. Saved photos stay in app storage. Camera search frames are temporary unless saved. The optional private server handles explicit online requests, and Android speech recognition may use a network service depending on the device configuration. See the [server README](multimodal-app/server/README.md) for online setup.
 
-## AR Room Scanning Status
+## Project documents
 
-The app targets Android first. It includes a native Android room scanner module boundary so the JavaScript screens can call:
-
-- `getRoomScanCapabilities()`
-- `startRoomScan(roomId)`
-
-The current native implementation uses ARCore to start an Android scan activity, show the AR camera feed, collect tracked planes, collect camera path points, and collect Depth API samples when the device supports depth. Saved scans return estimated layout JSON to the React Native app. Unsupported devices or failed scans still use the photo-based room layout fallback.
-
-AR scan output is intentionally labeled as estimated. It should not be treated as a precise floor plan or safety-certified navigation map.
-
-## Project Brief
-
-The original brief is included as `Project Brief.pdf`. It describes a multimodal assistant with voice interaction, object detection, confidence-aware guidance, scene description, and local-first data handling.
+- [Experiment plan](EXPERIMENT_PLAN.md)
+- [Pilot scenarios](PILOT_SCENARIOS.md)
+- [Project brief](Project%20Brief.pdf)
