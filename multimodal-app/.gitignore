@@ -2,6 +2,7 @@
 .jest-cache/
 .kotlin/
 /android/app/src/main/assets/ggml-hexagon/
+/__tests__/fixtures/blank-scene.png
 app-example
 apk_builds/
 .android-sdk/
