@@ -1,15 +1,15 @@
 export const palette = {
-  background: '#F7F8FA',
+  background: '#F3F7FC',
   surface: '#FFFFFF',
-  surfaceMuted: '#EEF2F6',
-  text: '#17212B',
-  mutedText: '#607080',
-  border: '#D8E0E8',
-  primary: '#075E54',
-  primaryPressed: '#064C44',
-  accent: '#C4512E',
+  surfaceMuted: '#E8F0FA',
+  text: '#14263D',
+  mutedText: '#526981',
+  border: '#CDDCEB',
+  primary: '#174D91',
+  primaryPressed: '#113B72',
+  accent: '#3479C5',
   warning: '#8A5A00',
-  success: '#1B6F43',
+  success: '#235E9E',
 };
 
 export const spacing = {

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "blank-scene-cup-absent",
+    "file": "blank-scene.png",
+    "request": "Find my Stanley Cup",
+    "mode": "item",
+    "expectedPattern": "^I could not reliably identify a cup in this image\\."
+  },
+  {
+    "id": "blank-scene-description",
+    "file": "blank-scene.png",
+    "mode": "scene",
+    "expectedPattern": "^I cannot identify objects in this image\\..*This is not a safety check\\."
+  }
+]

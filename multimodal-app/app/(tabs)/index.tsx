@@ -17,6 +17,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const [summary, setSummary] = useState<AppSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const roomNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -26,8 +27,14 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setSummary(await getSummary());
-    setLoading(false);
+    try {
+      setSummary(await getSummary());
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load the local dashboard.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useFocusEffect(
@@ -37,10 +44,14 @@ export default function HomeScreen() {
   );
 
   async function handleFindItem(itemId: string, name: string, hint: string) {
-    await markItemLookedFor(itemId);
-    speak(`Looking for ${name}. ${hint || 'Check the saved room and likely zone.'}`);
-    Alert.alert('Voice guidance', `Looking for ${name}.\n\n${hint || 'Check the saved room and likely zone.'}`);
-    load();
+    try {
+      await markItemLookedFor(itemId);
+      speak(`Looking for ${name}. ${hint || 'Check the saved room and likely zone.'}`);
+      Alert.alert('Saved location hint', `Looking for ${name}.\n\n${hint || 'Check the saved room and likely zone.'}\n\nThis is a memory, not a current detection.`);
+      void load();
+    } catch (cause) {
+      Alert.alert('Could not load hint', cause instanceof Error ? cause.message : 'Please try again.');
+    }
   }
 
   if (loading && !summary) {
@@ -54,20 +65,26 @@ export default function HomeScreen() {
   return (
     <Screen
       title="Archangel"
-      subtitle={`Active profile: ${summary?.activeUser.name ?? 'Loading'} - local memory only`}>
+      subtitle="Speak naturally to find saved items, review rooms, or start a scan.">
+      {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
       <View style={styles.actions}>
         <ActionButton
-          label="Find Item"
+          label="Talk to Archangel"
           icon="record-voice-over"
-          onPress={() => router.push('/(tabs)/memory' as never)}
+          onPress={() => router.push('/assistant')}
           style={styles.primaryAction}
         />
+        <Text style={styles.actionHelp}>Start here. Ask a question, hear the reply, and speak again.</Text>
         <ActionButton
-          label="Scan Room"
+          label="Find an item with camera"
           icon="center-focus-strong"
           variant="secondary"
-          onPress={() => router.push({ pathname: '/scan', params: { mode: 'room' } } as never)}
+          onPress={() => router.push('/find')}
         />
+        <ActionButton label="View rooms and scans" icon="meeting-room" variant="secondary"
+          onPress={() => router.push('/(tabs)/rooms')} />
+        <ActionButton label="Test Lab: compare app versions" icon="science" variant="secondary"
+          onPress={() => router.push('/test-lab')} />
       </View>
 
       <View style={styles.stats}>
@@ -105,7 +122,7 @@ export default function HomeScreen() {
         <EmptyState
           icon="inventory-2"
           title="No item memories yet"
-          message="Use Scan Item to save a photo, room, and likely location."
+          message="Use Memory to save a photo, room, and likely location."
         />
       )}
 
@@ -120,7 +137,7 @@ export default function HomeScreen() {
             key={room.id}
             room={room}
             onPress={() =>
-              router.push({ pathname: '/scan', params: { mode: 'room', roomId: room.id } } as never)
+              router.push({ pathname: '/room-view', params: { roomId: room.id } })
             }
           />
         ))}
@@ -142,6 +159,7 @@ const styles = StyleSheet.create({
   primaryAction: {
     minHeight: 72,
   },
+  actionHelp: { color: palette.mutedText, fontSize: 15, lineHeight: 22 },
   stats: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -162,4 +180,5 @@ const styles = StyleSheet.create({
   list: {
     gap: 10,
   },
+  error: { color: '#9D2330', fontSize: 16 },
 });

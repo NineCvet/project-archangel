@@ -13,7 +13,6 @@ export default function RootLayout() {
   });
 
   if (!loaded) {
-    // Async font loading only occurs in development.
     return null;
   }
 
@@ -21,7 +20,13 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="scan" options={{ title: 'Camera scan', presentation: 'modal' }} />
+        <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="find" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="assistant" options={{ headerShown: false }} />
+        <Stack.Screen name="detect" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="room-view" options={{ headerShown: false }} />
+        <Stack.Screen name="scan-view" options={{ headerShown: false }} />
+        <Stack.Screen name="test-lab" options={{ headerShown: false }} />
         <Stack.Screen name="+not-found" />
       </Stack>
       <StatusBar style="auto" />

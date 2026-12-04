@@ -5,6 +5,7 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ActionButton } from '@/components/archangel/ActionButton';
 import { EmptyState } from '@/components/archangel/EmptyState';
 import { RoomCard } from '@/components/archangel/RoomCard';
+import { ScanCard } from '@/components/archangel/ScanCard';
 import { Screen } from '@/components/archangel/Screen';
 import { palette } from '@/components/archangel/theme';
 import { addRoom, getRoomScans, getRooms } from '@/lib/database';
@@ -16,11 +17,17 @@ export default function RoomsScreen() {
   const [scans, setScans] = useState<RoomScan[]>([]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const [nextRooms, nextScans] = await Promise.all([getRooms(), getRoomScans()]);
-    setRooms(nextRooms);
-    setScans(nextScans);
+    try {
+      const [nextRooms, nextScans] = await Promise.all([getRooms(), getRoomScans()]);
+      setRooms(nextRooms);
+      setScans(nextScans);
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load rooms.');
+    }
   }, []);
 
   useFocusEffect(
@@ -35,14 +42,35 @@ export default function RoomsScreen() {
       return;
     }
 
-    await addRoom({ name, description });
-    setName('');
-    setDescription('');
-    load();
+    try {
+      await addRoom({ name, description });
+      setName('');
+      setDescription('');
+      void load();
+    } catch (cause) {
+      Alert.alert('Could not save room', cause instanceof Error ? cause.message : 'Please try again.');
+    }
   }
 
   return (
-    <Screen title="Rooms" subtitle="Track room layouts, scan history, and known item zones.">
+    <Screen title="Rooms" subtitle="Open a room or scan to see what you saved.">
+      {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
+      <Text style={styles.sectionTitle}>Saved Rooms</Text>
+      {rooms.length ? (
+        <View style={styles.list}>
+          {rooms.map((room) => <RoomCard key={room.id} room={room}
+            onPress={() => router.push({ pathname: '/room-view', params: { roomId: room.id } })} />)}
+        </View>
+      ) : <EmptyState icon="meeting-room" title="No rooms" message="Add a room to begin saving layouts." />}
+
+      <Text style={styles.sectionTitle}>Saved Scans</Text>
+      {scans.length ? <View style={styles.list}>
+        {scans.map((scan) => <ScanCard key={scan.id} scan={scan}
+          roomName={rooms.find((room) => room.id === scan.roomId)?.name}
+          onPress={() => router.push({ pathname: '/scan-view', params: { scanId: scan.id } })} />)}
+      </View> : <EmptyState icon="center-focus-strong" title="No scans yet"
+        message="Open a room and capture a scan from the phone camera." />}
+
       <View style={styles.form}>
         <Text style={styles.formTitle}>Add Room</Text>
         <TextInput
@@ -59,54 +87,19 @@ export default function RoomsScreen() {
           placeholderTextColor={palette.mutedText}
           value={description}
           onChangeText={setDescription}
-          style={styles.input}
+          style={[styles.input, styles.descriptionInput]}
+          multiline
+          textAlignVertical="top"
         />
         <ActionButton label="Save Room" icon="save" onPress={saveRoom} />
       </View>
 
-      <Text style={styles.sectionTitle}>Saved Rooms</Text>
-      {rooms.length ? (
-        <View style={styles.list}>
-          {rooms.map((room) => (
-            <RoomCard
-            key={room.id}
-            room={room}
-              onPress={() =>
-                router.push({
-                  pathname: '/scan',
-                  params: { mode: 'room', roomId: room.id },
-                } as never)
-              }
-            />
-          ))}
-        </View>
-      ) : (
-        <EmptyState icon="meeting-room" title="No rooms" message="Add a room to begin saving layouts." />
-      )}
-
-      <Text style={styles.sectionTitle}>Recent Scans</Text>
-      {scans.length ? (
-        <View style={styles.list}>
-          {scans.map((scan) => (
-            <View key={scan.id} style={styles.scanCard}>
-              <Text style={styles.scanTitle}>{scan.mode.toUpperCase()} scan</Text>
-              <Text style={styles.scanMeta}>{new Date(scan.createdAt).toLocaleString()}</Text>
-              <Text style={styles.scanNotes}>{scan.notes || 'Room scan saved.'}</Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <EmptyState
-          icon="center-focus-strong"
-          title="No scans yet"
-          message="Open a room and capture a scan from the phone camera."
-        />
-      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  error: { color: '#9D2330', fontSize: 16 },
   form: {
     backgroundColor: palette.surface,
     borderColor: palette.border,
@@ -130,6 +123,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#FFFFFF',
   },
+  descriptionInput: { minHeight: 86, paddingVertical: 12 },
   sectionTitle: {
     color: palette.text,
     fontSize: 21,
@@ -137,26 +131,5 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: 10,
-  },
-  scanCard: {
-    backgroundColor: palette.surface,
-    borderColor: palette.border,
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 14,
-    gap: 4,
-  },
-  scanTitle: {
-    color: palette.text,
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  scanMeta: {
-    color: palette.mutedText,
-    fontSize: 13,
-  },
-  scanNotes: {
-    color: palette.text,
-    fontSize: 14,
   },
 });

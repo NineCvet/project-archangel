@@ -3,6 +3,13 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+def archangelQa = (findProperty('archangelQa') ?: 'false').toString().toBoolean()
+def requestedVariant = (findProperty('archangelVariant') ?: System.getenv('EXPO_PUBLIC_ARCHANGEL_VARIANT') ?: 'BASE').toString().toUpperCase()
+def experimentIds = ['B0', 'L1', 'L2', 'L3', 'V1', 'V2', 'V3', 'V4', 'C1', 'A1', 'A2', 'O1', 'S1', 'D1']
+if (requestedVariant != 'BASE' && !experimentIds.contains(requestedVariant)) {
+    throw new GradleException("Unknown Archangel experiment variant: ${requestedVariant}")
+}
+def experimentSuffix = requestedVariant == 'BASE' ? '' : ".exp.${requestedVariant.toLowerCase()}"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -88,12 +95,19 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.multimodalapp"
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
-        applicationId "com.multimodalapp"
+        applicationId "com.multimodalapp${experimentSuffix}"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 7
+        versionName requestedVariant == 'BASE' ? '1.1.1' : "1.1.1-${requestedVariant}"
+        manifestPlaceholders = [appLabel: requestedVariant == 'BASE' ? 'Archangel' : "Archangel ${requestedVariant}"]
+        buildConfigField 'boolean', 'ARCHANGEL_QA_REPLAY', 'false'
+        buildConfigField 'String', 'ARCHANGEL_QA_VARIANT', '""'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     signingConfigs {
         debug {
@@ -110,13 +124,27 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             crunchPngs (findProperty('android.enablePngCrunchInReleaseBuilds')?.toBoolean() ?: true)
         }
+        if (archangelQa) {
+            qa {
+                initWith release
+                matchingFallbacks = ['release']
+                applicationIdSuffix '.replay'
+                signingConfig signingConfigs.debug
+                debuggable false
+                minifyEnabled false
+                shrinkResources false
+                manifestPlaceholders = [appLabel: "Archangel QA ${requestedVariant}"]
+                buildConfigField 'boolean', 'ARCHANGEL_QA_REPLAY', 'true'
+                buildConfigField 'String', 'ARCHANGEL_QA_VARIANT', "\"${requestedVariant}\""
+            }
+        }
     }
+    if (archangelQa) testBuildType 'qa'
     packagingOptions {
         jniLibs {
             useLegacyPackaging (findProperty('expo.useLegacyPackaging')?.toBoolean() ?: false)
@@ -124,6 +152,7 @@ android {
     }
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+        noCompress 'tflite'
     }
 }
 
@@ -151,6 +180,11 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation("com.google.ar:core:1.49.0")
+    implementation("com.google.mediapipe:tasks-vision:1.0.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
     def isWebpEnabled = (findProperty('expo.webp.enabled') ?: "") == "true";

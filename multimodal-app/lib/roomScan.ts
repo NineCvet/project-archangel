@@ -46,12 +46,8 @@ export function createFallbackLayout(roomName: string, photoUri: string | null) 
       mode: 'photo',
       roomName,
       capturedPhoto: photoUri,
-      zones: [
-        { id: 'left', label: 'Left side', confidence: 0.45 },
-        { id: 'center', label: 'Center path', confidence: 0.45 },
-        { id: 'right', label: 'Right side', confidence: 0.45 },
-      ],
-      note: 'Fallback layout created from a room photo. AR depth measurements can replace this when ARCore is available.',
+      zones: [],
+      note: 'This photo is a saved reference. No room geometry or safe path was inferred from it.',
     },
     null,
     2

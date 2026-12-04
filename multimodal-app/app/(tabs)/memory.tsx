@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/archangel/EmptyState';
 import { MemoryItemCard } from '@/components/archangel/MemoryItemCard';
 import { Screen } from '@/components/archangel/Screen';
 import { palette } from '@/components/archangel/theme';
-import { addMemoryItem, getMemoryItems, getRooms, markItemLookedFor } from '@/lib/database';
+import { addMemoryItem, deleteMemoryItem, getMemoryItems, getRooms, markItemLookedFor } from '@/lib/database';
 import { speak } from '@/lib/speech';
 import type { MemoryItem, Room } from '@/lib/types';
 
@@ -18,6 +18,7 @@ export default function MemoryScreen() {
   const [name, setName] = useState('');
   const [likelyZone, setLikelyZone] = useState('');
   const [roomId, setRoomId] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
   const roomNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -26,10 +27,15 @@ export default function MemoryScreen() {
   }, [rooms]);
 
   const load = useCallback(async () => {
-    const [nextItems, nextRooms] = await Promise.all([getMemoryItems(), getRooms()]);
-    setItems(nextItems);
-    setRooms(nextRooms);
-    setRoomId((current) => current ?? nextRooms[0]?.id ?? null);
+    try {
+      const [nextItems, nextRooms] = await Promise.all([getMemoryItems(), getRooms()]);
+      setItems(nextItems);
+      setRooms(nextRooms);
+      setRoomId((current) => current ?? nextRooms[0]?.id ?? null);
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load saved items.');
+    }
   }, []);
 
   useFocusEffect(
@@ -44,27 +50,53 @@ export default function MemoryScreen() {
       return;
     }
 
-    await addMemoryItem({
-      name,
-      roomId,
-      likelyZone,
-      notes: 'Saved manually from Memory.',
-    });
-    setName('');
-    setLikelyZone('');
-    await load();
-    speak('Item memory saved.');
+    try {
+      await addMemoryItem({
+        name,
+        roomId,
+        likelyZone,
+        notes: 'Saved manually from Memory.',
+      });
+      setName('');
+      setLikelyZone('');
+      await load();
+      speak('Item memory saved.');
+    } catch (cause) {
+      Alert.alert('Could not save item', cause instanceof Error ? cause.message : 'Please try again.');
+    }
   }
 
   async function findItem(item: MemoryItem) {
-    await markItemLookedFor(item.id);
-    const room = item.roomId ? roomNames.get(item.roomId) : 'unknown room';
-    speak(`${item.name} is usually in ${room}. ${item.likelyZone || item.notes}`);
-    load();
+    try {
+      await markItemLookedFor(item.id);
+      const room = item.roomId ? roomNames.get(item.roomId) : 'an unknown room';
+      speak(`Saved memory: ${item.name} is usually in ${room}. ${item.likelyZone || item.notes}`);
+      void load();
+    } catch (cause) {
+      Alert.alert('Could not load hint', cause instanceof Error ? cause.message : 'Please try again.');
+    }
+  }
+
+  function confirmDelete(item: MemoryItem) {
+    Alert.alert('Delete saved item?', `Remove ${item.name} and its saved photo from this device?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => { void deleteItem(item); } },
+    ]);
+  }
+
+  async function deleteItem(item: MemoryItem) {
+    try {
+      await deleteMemoryItem(item.id);
+      await load();
+      speak(`${item.name} memory deleted.`);
+    } catch (error) {
+      Alert.alert('Could not delete item', error instanceof Error ? error.message : 'Please try again.');
+    }
   }
 
   return (
     <Screen title="Memory" subtitle="Save frequently searched items, photos, and likely zones.">
+      {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
       <View style={styles.form}>
         <Text style={styles.formTitle}>Quick Save</Text>
         <TextInput
@@ -100,7 +132,7 @@ export default function MemoryScreen() {
         <View style={styles.formActions}>
           <ActionButton label="Save" icon="save" onPress={addManualMemory} style={styles.flex} />
           <ActionButton
-            label="Scan Item"
+            label="Save item photo"
             icon="photo-camera"
             variant="secondary"
             onPress={() => router.push({ pathname: '/scan', params: { mode: 'item' } } as never)}
@@ -113,12 +145,15 @@ export default function MemoryScreen() {
       {items.length ? (
         <View style={styles.list}>
           {items.map((item) => (
-            <MemoryItemCard
-              key={item.id}
-              item={item}
-              roomName={item.roomId ? roomNames.get(item.roomId) : undefined}
-              onPress={() => findItem(item)}
-            />
+            <View key={item.id} style={styles.savedItem}>
+              <MemoryItemCard
+                item={item}
+                roomName={item.roomId ? roomNames.get(item.roomId) : undefined}
+                onPress={() => findItem(item)}
+              />
+              <ActionButton label={`Delete ${item.name}`} icon="delete-outline" variant="quiet"
+                onPress={() => confirmDelete(item)} />
+            </View>
           ))}
         </View>
       ) : (
@@ -200,4 +235,8 @@ const styles = StyleSheet.create({
   list: {
     gap: 10,
   },
+  savedItem: {
+    gap: 4,
+  },
+  error: { color: '#9D2330', fontSize: 16 },
 });
