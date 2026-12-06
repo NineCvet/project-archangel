@@ -19,8 +19,10 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $suitePath = (Resolve-Path -LiteralPath $SuiteDirectory).Path
 $plan = Get-Content -Raw -LiteralPath (Join-Path $suitePath 'upload-plan.json') | ConvertFrom-Json
-$timeouts = @{ smoke = '5m'; b0 = '40m'; d1 = '10m'; l1 = '40m'; v1 = '40m'; v2 = '40m'; v3 = '40m' }
-$variants = @{ smoke = 'D1'; b0 = 'B0'; d1 = 'D1'; l1 = 'L1'; v1 = 'V1'; v2 = 'V2'; v3 = 'V3' }
+$timeouts = @{ smoke = '5m'; b0 = '40m'; d1 = '10m'; l1 = '40m'; v1 = '40m'; v2 = '40m'; v3 = '40m';
+    c1 = '40m'; a1 = '40m'; a2 = '40m' }
+$variants = @{ smoke = 'D1'; b0 = 'B0'; d1 = 'D1'; l1 = 'L1'; v1 = 'V1'; v2 = 'V2'; v3 = 'V3';
+    c1 = 'C1'; a1 = 'A1'; a2 = 'A2' }
 if ($plan.schemaVersion -ne 1 -or $plan.suite -notin $timeouts.Keys -or $plan.variant -ne $variants[$plan.suite]) {
     throw 'Unexpected replay upload plan.'
 }

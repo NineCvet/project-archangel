@@ -334,9 +334,10 @@ export function parseVisualEvidence(raw: string, requireCompleteRecord = false):
 export async function answerWithVisualAndTextModel(imageUri: string, question: string,
   context: AssistantContext, history: ConversationTurn[], profile: PromptProfile = {},
   visualId: Exclude<VisualModelId, 'detector'> = 'smol500', textId: LocalModelId = 'qwen3') {
-  const visualEvidence = parseVisualEvidence(await analyzeImageWithLocalModel(imageUri, question, visualId, true));
+  const visualReply = await analyzeImageWithLocalModel(imageUri, question, visualId, true);
+  const visualEvidence = parseVisualEvidence(visualReply);
   // The next completion releases the VLM before loading the LLM.
   const answer = await answerWithLocalModel(question, context, history, textId, profile,
     { cameraEvidence: JSON.stringify(visualEvidence) });
-  return { answer, visualEvidence };
+  return { answer, visualEvidence, visualReply };
 }

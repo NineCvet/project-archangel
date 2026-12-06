@@ -15,7 +15,7 @@ import { getAssistantSettings, getMemoryItems, getModelSelections, getProfilePre
   getMemoryItemPhotoMark, markItemLookedFor, saveFoundLocationHint, saveMemoryItemPhotoMark,
   type AssistantSettings, type ProfilePreferences } from '@/lib/database';
 import { markActivePhase } from '@/lib/experimentLog';
-import { runLocalAgent } from '@/lib/localAgent';
+import { runLocalAgent, type AgentEvidence } from '@/lib/localAgent';
 import { analyzeImageWithLocalModel, answerWithVisualAndTextModel, isOfflineModelReady, LocalModelTimeoutError,
   localModels, parseVisualEvidence,
   type LocalModelId, type VisualModelId } from '@/lib/localLlm';
@@ -423,6 +423,8 @@ export default function ScanScreen() {
         const started = performance.now();
         let answer: string;
         let modelError: string | undefined;
+        let handoff: { architecture: string; textModel: LocalModelId; visualReply: string;
+          visualEvidence: ReturnType<typeof parseVisualEvidence>; agent?: AgentEvidence } | undefined;
         const structuredSpecific = specificItem && (architecture === 'vlm' || architecture === 'baseline');
         const visualQuestion = structuredSpecific ? makeSpecificItemQuestion(itemName, target) : question;
         const mark = supportsMarkVerification ? (replayFile ? replay?.referenceMarkRegion : storedRegion) : undefined;
@@ -475,12 +477,19 @@ export default function ScanScreen() {
             }
           } else if ((architecture === 'combo' || architecture === 'agent' || architecture === 'agent-verified') && textReady) {
             if (architecture === 'combo') {
-              answer = (await answerWithVisualAndTextModel(imageUri, question, context, [], profile,
-                visualModel, conversationModel)).answer;
+              const combined = await answerWithVisualAndTextModel(imageUri, question, context, [], profile,
+                visualModel, conversationModel);
+              answer = combined.answer;
+              handoff = { architecture, textModel: conversationModel, visualReply: combined.visualReply,
+                visualEvidence: combined.visualEvidence };
             } else {
-              const evidence = parseVisualEvidence(await analyzeImageWithLocalModel(imageUri, question, visualModel, true));
-              answer = (await runLocalAgent(question, context, [], conversationModel, profile,
-                architecture === 'agent-verified', JSON.stringify(evidence))).text;
+              const visualReply = await analyzeImageWithLocalModel(imageUri, question, visualModel, true);
+              const visualEvidence = parseVisualEvidence(visualReply);
+              const agentReply = await runLocalAgent(question, context, [], conversationModel, profile,
+                architecture === 'agent-verified', JSON.stringify(visualEvidence));
+              answer = agentReply.text;
+              handoff = { architecture, textModel: conversationModel, visualReply, visualEvidence,
+                agent: agentReply.evidence };
             }
           } else answer = await analyzeImageWithLocalModel(imageUri, question, visualModel);
         } catch (error) {
@@ -506,6 +515,7 @@ export default function ScanScreen() {
           decisionEvidence: specificEvidence?.canConfirm ? 'model-mark' : 'model',
           ...(markResult ? { markVerification: markResult } : {}), ...(markError ? { markVerificationError: markError } : {}),
           ...(modelError ? { modelError } : {}),
+          ...(handoff ? { handoff } : {}),
           ...(structuredEvidence ? { structuredEvidence } : {}),
           ...(detail ? { imageInput: { kind: detail.kind, width: detail.width, height: detail.height, region: detail.region } } : {}) });
         setVisualAnswer(specificItem && !specificEvidence?.canConfirm ? '' : answer);

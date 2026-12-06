@@ -7,10 +7,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Base64
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,6 +43,11 @@ private const val maxManifestBytes = 1024L * 1024
 private const val defaultAnalysisTimeoutMs = 300_000L
 private const val maxPlatformAnrActions = 4
 private const val platformAnrRetryMs = 1_500L
+private const val testLabEntryLabel = "Test Lab: compare app versions"
+private const val replayPhotoLabel = "Replay test photo"
+private const val xiaomiEntryRetryMs = 1_750L
+private val launcherFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+private val launcherComponent = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.]+")
 private val fileName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,150}")
 private val imageName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,140}\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE)
 private val caseId = Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{0,72}")
@@ -64,8 +71,8 @@ class ArchangelReplayTest {
 
   @Test
   fun runSuite() {
-    require(app.packageName.matches(Regex("com\\.multimodalapp\\.exp\\.(b0|d1|l1|v1|v2|v3)\\.replay"))) {
-      "Replay instrumentation requires a B0, D1, L1, V1, V2 or V3 QA package."
+    require(app.packageName.matches(Regex("com\\.multimodalapp\\.exp\\.(b0|d1|l1|v1|v2|v3|c1|a1|a2)\\.replay"))) {
+      "Replay instrumentation requires a supported Archangel QA package."
     }
     Configurator.getInstance().setWaitForIdleTimeout(500)
     val automation = instrumentation.uiAutomation
@@ -119,6 +126,18 @@ class ArchangelReplayTest {
     val failed = (0 until results.length()).map(results::getJSONObject)
       .filter { it.optString("status") == "failed" }
     assertTrue(failed.joinToString("\n") { it.getString("name") + ": " + it.optString("detail") }, failed.isEmpty())
+  }
+
+  @Test
+  fun readConversationTrial() {
+    val scenario = InstrumentationRegistry.getArguments().getString("archangelTrialScenario") ?: return
+    require(caseId.matches(scenario)) { "Invalid conversation scenario ID." }
+    val runs = File(app.filesDir, "archangel-experiments/runs")
+    val trial = runs.listFiles { file -> file.extension == "json" && file.length() <= maxManifestBytes }
+      .orEmpty().map { JSONObject(it.readText()) }
+      .single { it.optString("scenarioId") == scenario && it.optString("task") == "conversation" }
+    val encoded = Base64.encodeToString(trial.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    instrumentation.sendStatus(0, Bundle().apply { putString("archangelTrialEvidence", encoded) })
   }
 
   private fun validateArchive(zip: ZipFile) {
@@ -299,7 +318,7 @@ class ArchangelReplayTest {
     }
     val expectedModel = when (variant) {
       "V1" -> "smol256"
-      "V2" -> "smol500"
+      "V2", "C1", "A1", "A2" -> "smol500"
       else -> "qwen35_08"
     }
     if (actualBackend == "detector-fallback" || actualBackend == "visual-timeout") {
@@ -326,6 +345,22 @@ class ArchangelReplayTest {
     check(actualBackend == "local-vision-language" && evidence.optString("model") == expectedModel) {
       "Expected $variant to use $expectedModel. The app recorded $actualBackend with ${evidence.optString("model")}."
     }
+    val architecture = when (variant) {
+      "C1" -> "combo"
+      "A1" -> "agent"
+      "A2" -> "agent-verified"
+      else -> return
+    }
+    val handoff = checkNotNull(evidence.optJSONObject("handoff")) { "The visual and text handoff was not recorded." }
+    check(handoff.optString("architecture") == architecture && handoff.optString("textModel") == "qwen3" &&
+      handoff.optString("visualReply").isNotBlank() && handoff.optJSONObject("visualEvidence") != null) {
+      "Expected model handoff evidence for $variant."
+    }
+    if (variant == "C1") return
+    val agent = checkNotNull(handoff.optJSONObject("agent")) { "The selected agent tool was not recorded." }
+    check(agent.optString("tool").isNotBlank() && agent.optString("plannerSource") in setOf("model", "rules") &&
+      agent.has("verified") && agent.optBoolean("verified") == (variant == "A2") &&
+      (variant != "A2" || agent.optString("draft").isNotBlank())) { "Incomplete agent evidence for $variant." }
   }
 
   private fun openReplay() {
@@ -333,7 +368,7 @@ class ArchangelReplayTest {
       handlePlatformAnr("returning to Test Lab") == null) {
       device.pressBack()
       val replay = try {
-        waitFor(10_000, "Test Lab after the previous replay", Scroll.UP) { action("Replay test photo") }
+        waitFor(10_000, "Test Lab after the previous replay", Scroll.UP) { action(replayPhotoLabel) }
       } catch (error: PlatformAnrFailure) {
         throw error
       } catch (_: IllegalStateException) {
@@ -344,13 +379,45 @@ class ArchangelReplayTest {
         return
       }
     }
-    if (device.currentPackageName != app.packageName || action("Replay test photo") == null) {
-      val intent = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)) { "QA launcher missing." }
-      app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-      waitFor(60_000, "Test Lab entry", Scroll.DOWN) { action("Test Lab: compare app versions") }.click()
+    var retryEntryAt: Long? = null
+    if (device.currentPackageName != app.packageName || action(replayPhotoLabel) == null) {
+      val onXiaomi = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+      if (onXiaomi) {
+        // HyperOS blocks launches initiated by the background instrumented app.
+        launchThroughShell()
+      } else {
+        app.startActivity(replayLauncher().addFlags(launcherFlags))
+      }
+      waitFor(60_000, "Test Lab entry", Scroll.DOWN) { action(testLabEntryLabel) }.click()
+      if (onXiaomi) retryEntryAt = SystemClock.elapsedRealtime() + xiaomiEntryRetryMs
     }
-    waitFor(35_000, "Replay test photo", Scroll.UP) { action("Replay test photo") }.click()
+    waitFor(35_000, replayPhotoLabel, Scroll.UP) {
+      val replay = action(replayPhotoLabel)?.takeIf { !it.visibleBounds.isEmpty }
+      if (replay == null && retryEntryAt?.let { SystemClock.elapsedRealtime() >= it } == true) {
+        action(testLabEntryLabel)?.takeIf { !it.visibleBounds.isEmpty }?.let { entry ->
+          entry.click()
+          retryEntryAt = null
+        }
+      }
+      replay
+    }.click()
     replayOpened = true
+  }
+
+  private fun replayLauncher(): Intent = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)) {
+    "QA launcher missing."
+  }
+
+  @Test
+  fun launchThroughShell() {
+    val launcher = checkNotNull(replayLauncher().component) { "QA launcher component missing." }
+    val component = launcher.flattenToString()
+    check(launcher.packageName == app.packageName && launcherComponent.matches(component)) { "Invalid QA launcher." }
+    val output = device.executeShellCommand(
+      "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+        "-f 0x${launcherFlags.toString(16)} -n $component"
+    )
+    check(output.lineSequence().any { it.trim() == "Status: ok" }) { "QA launcher failed: ${output.trim()}" }
   }
 
   private fun action(label: String): UiObject2? =
