@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "multimodal-app",
+    "name": "Archangel",
     "slug": "multimodal-app",
-    "version": "1.0.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "exp+multimodal-app",
@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.ninn4e.multimodalapp"
+      "bundleIdentifier": "com.multimodalapp"
     },
     "android": {
       "adaptiveIcon": {
@@ -19,9 +19,10 @@
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
+        "CAMERA",
         "RECORD_AUDIO"
       ],
-      "package": "com.ninn4e.multimodalapp"
+      "package": "com.multimodalapp"
     },
     "web": {
       "bundler": "metro",
@@ -38,7 +39,16 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Archangel to use the camera for item and room scans.",
+          "microphonePermission": "Allow Archangel to use the microphone for voice guidance.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

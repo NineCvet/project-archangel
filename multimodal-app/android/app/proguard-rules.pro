@@ -12,3 +12,7 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+# Keep llama.rn's native bridge available in release builds.
+-keep class com.rnllama.** { *; }
+-keep class com.rnwhisper.** { *; }
+-keep class com.sherpaonnx.** { *; }
