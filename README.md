@@ -43,5 +43,4 @@ The app stores profiles, rooms, scans, item records, and lookup history in local
 ## Project documents
 
 - [Experiment plan](EXPERIMENT_PLAN.md)
-- [Pilot scenarios](PILOT_SCENARIOS.md)
 - [Project brief](Project%20Brief.pdf)
